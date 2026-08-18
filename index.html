@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Neon Maze - AR Style Top-Down Game</title>
+    <!-- Tailwind CSS for UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #030712;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 10;
+        }
+        /* Custom glow effects for neon theme */
+        .neon-text-blue {
+            text-shadow: 0 0 5px #00f0ff, 0 0 10px #00f0ff, 0 0 20px #00f0ff;
+        }
+        .neon-text-red {
+            text-shadow: 0 0 5px #ff0055, 0 0 10px #ff0055;
+        }
+        .neon-border {
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.5), inset 0 0 15px rgba(0, 240, 255, 0.3);
+            border: 2px solid #00f0ff;
+        }
+        /* Joystick style for mobile users */
+        .touch-button {
+            active-bg: rgba(0, 240, 255, 0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Game UI Overlay -->
+    <div id="ui-container" class="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-4 md:p-6">
+        <!-- Header: Score & Lives -->
+        <div class="flex justify-between items-center w-full">
+            <div class="bg-slate-900/80 backdrop-blur border border-cyan-500/50 rounded-lg p-3 px-5 text-white flex items-center gap-4 pointer-events-auto shadow-lg">
+                <div>
+                    <span class="text-xs text-cyan-400 font-bold uppercase tracking-wider">คะแนน (Score)</span>
+                    <div id="score-val" class="text-2xl font-black text-cyan-300">0000</div>
+                </div>
+                <div class="h-8 w-[1px] bg-cyan-500/30"></div>
+                <div>
+                    <span class="text-xs text-orange-400 font-bold uppercase tracking-wider">เป้าหมาย (Remaining)</span>
+                    <div id="dots-val" class="text-2xl font-black text-orange-300">0</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/80 backdrop-blur border border-pink-500/50 rounded-lg p-3 px-5 text-white pointer-events-auto shadow-lg">
+                <span class="text-xs text-pink-400 font-bold uppercase tracking-wider">พลังชีวิต (Lives)</span>
+                <div id="lives-container" class="flex gap-1 mt-1">
+                    <!-- Hearts will be generated here -->
+                    <span class="text-red-500 text-xl">❤️</span>
+                    <span class="text-red-500 text-xl">❤️</span>
+                    <span class="text-red-500 text-xl">❤️</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Touch Controls for Mobile/Tablet -->
+        <div class="flex justify-center mb-4 pointer-events-auto md:hidden">
+            <div class="grid grid-cols-3 gap-2 w-44 h-44 bg-slate-900/40 p-2 rounded-full border border-cyan-500/20 backdrop-blur">
+                <div></div>
+                <button id="btn-up" class="bg-cyan-500/20 active:bg-cyan-500/50 border border-cyan-400/40 rounded-xl flex items-center justify-center text-cyan-300 text-2xl font-bold">▲</button>
+                <div></div>
+                <button id="btn-left" class="bg-cyan-500/20 active:bg-cyan-500/50 border border-cyan-400/40 rounded-xl flex items-center justify-center text-cyan-300 text-2xl font-bold">◀</button>
+                <div class="flex items-center justify-center text-xs text-cyan-400/60 font-bold uppercase">MOVE</div>
+                <button id="btn-right" class="bg-cyan-500/20 active:bg-cyan-500/50 border border-cyan-400/40 rounded-xl flex items-center justify-center text-cyan-300 text-2xl font-bold">▶</button>
+                <div></div>
+                <button id="btn-down" class="bg-cyan-500/20 active:bg-cyan-500/50 border border-cyan-400/40 rounded-xl flex items-center justify-center text-cyan-300 text-2xl font-bold">▼</button>
+                <div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start Screen Modal -->
+    <div id="start-screen" class="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/90 p-4 transition-all duration-300">
+        <div class="bg-slate-900/90 rounded-2xl p-8 max-w-md w-full text-center neon-border text-white">
+            <h1 class="text-4xl font-extrabold mb-2 text-cyan-400 neon-text-blue uppercase tracking-widest">NEON MAZE 3D</h1>
+            <p class="text-sm text-cyan-300/80 mb-6">เอาชีวิตรอดจากบอสเรืองแสงทั้ง 3 และกินจุดสีส้มให้หมดเขาวงกต!</p>
+            
+            <div class="bg-slate-950/60 p-4 rounded-lg border border-slate-800 text-left mb-6 text-sm space-y-2">
+                <div class="flex items-center gap-3">
+                    <span class="bg-cyan-500/20 border border-cyan-400/40 px-2 py-1 rounded text-cyan-300 font-bold text-base tracking-widest">⬆ ⬅ ⬇ ⮕</span>
+                    <span>ควบคุมการเคลื่อนที่ (บน, ซ้าย, ล่าง, ขวา)</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-4 h-4 rounded-full bg-red-500 inline-block shadow-[0_0_8px_#ef4444]"></span>
+                    <span>คุณคือ <strong class="text-red-400">บอลแดงเรืองแสง</strong> มีปากอ้าได้และเด้งดึ๋งได้ขณะเดิน</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-4 h-4 rounded-full bg-yellow-400 inline-block"></span>
+                    <span class="w-4 h-4 rounded-full bg-green-400 inline-block"></span>
+                    <span class="w-4 h-4 rounded-full bg-purple-500 inline-block"></span>
+                    <span>ระวัง <strong class="text-pink-400">บอสสีเหลือง เขียว และม่วง</strong> ที่คอยไล่ล่าและเด้งดึ๋งไล่ตามคุณ!</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="w-4 h-4 rounded-full bg-orange-500 inline-block shadow-[0_0_8px_#f97316]"></span>
+                    <span>กิน <strong class="text-orange-400">จุดสีส้ม</strong> ให้หมดเขาวงกตเพื่อชนะ</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="bg-blue-500/30 border border-blue-400/50 px-2 rounded text-blue-300 text-xs">PORTALS</span>
+                    <span>จุดวาร์ปเรืองแสงอยู่ที่ <b>มุมทางตันทั้ง 4 มุม</b> ช่วยให้วาร์ปข้ามมิติหนีบอสได้!</span>
+                </div>
+            </div>
+
+            <button id="start-btn" class="w-full py-4 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-lg rounded-xl transition duration-200 transform hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(6,182,212,0.5)]">
+                เริ่มเข้าสู่เขาวงกต
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Screen (Win/Lose) -->
+    <div id="game-over-screen" class="absolute inset-0 z-30 hidden flex items-center justify-center bg-slate-950/95 p-4">
+        <div class="bg-slate-900/95 rounded-2xl p-8 max-w-md w-full text-center neon-border text-white">
+            <h2 id="end-title" class="text-4xl font-black mb-2 tracking-wide uppercase text-red-500 neon-text-red">GAME OVER</h2>
+            <p id="end-subtitle" class="text-slate-400 mb-6">คุณถูกบอสกินในเขาวงกต!</p>
+
+            <div class="bg-slate-950/60 p-5 rounded-xl border border-slate-800 mb-6 flex justify-around">
+                <div>
+                    <span class="text-xs text-slate-400 uppercase font-bold">คะแนนรวม</span>
+                    <div id="end-score" class="text-3xl font-extrabold text-cyan-400">0</div>
+                </div>
+                <div class="w-[1px] bg-slate-800"></div>
+                <div>
+                    <span class="text-xs text-slate-400 uppercase font-bold">ผลการเล่น</span>
+                    <div id="end-status" class="text-xl font-extrabold text-red-400 mt-1">ล้มเหลว</div>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-lg rounded-xl transition duration-200 transform hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.3)]">
+                เล่นอีกครั้ง
+            </button>
+        </div>
+    </div>
+
+    <!-- Pause Screen Overlay -->
+    <div id="pause-screen" class="absolute inset-0 z-30 hidden flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900/95 rounded-2xl p-8 max-w-xs w-full text-center neon-border text-white">
+            <h2 class="text-3xl font-black mb-2 text-yellow-400 neon-text-blue tracking-wider uppercase">หยุดเกม</h2>
+            <p class="text-sm text-slate-300 mb-6">เกมกำลังหยุดชั่วคราว</p>
+            <button id="resume-btn" class="w-full py-3.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black rounded-xl transition duration-200 transform hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(6,182,212,0.4)]">
+                เล่นต่อ (Spacebar)
+            </button>
+        </div>
+    </div>
+
+    <!-- Web Audio Controls (Mute/Unmute) -->
+    <button id="audio-toggle" class="absolute bottom-4 right-4 z-20 pointer-events-auto bg-slate-900/85 border border-cyan-500/30 text-cyan-300 p-2.5 rounded-full hover:bg-slate-800 transition">
+        <svg id="audio-icon-on" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+        <svg id="audio-icon-off" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+    </button>
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- SOUND GENERATOR (Web Audio API for zero dependencies) ---
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playEat() {
+                if (this.muted || !this.ctx) return;
+                this.init();
+                
+                let osc = this.ctx.createOscillator();
+                let gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(600, this.ctx.currentTime + 0.1);
+                
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.1);
+            }
+
+            playWarp() {
+                if (this.muted || !this.ctx) return;
+                this.init();
+                
+                let osc = this.ctx.createOscillator();
+                let gain = this.ctx.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1200, this.ctx.currentTime + 0.3);
+                
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+
+            playDeath() {
+                if (this.muted || !this.ctx) return;
+                this.init();
+                
+                let osc = this.ctx.createOscillator();
+                let gain = this.ctx.createGain();
+                
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(60, this.ctx.currentTime + 0.6);
+                
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.6);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.6);
+            }
+
+            playWin() {
+                if (this.muted || !this.ctx) return;
+                this.init();
+                
+                const now = this.ctx.currentTime;
+                const notes = [261.63, 329.63, 392.00, 523.25]; // C4, E4, G4, C5
+                
+                notes.forEach((freq, idx) => {
+                    let osc = this.ctx.createOscillator();
+                    let gain = this.ctx.createGain();
+                    
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+                    
+                    gain.gain.setValueAtTime(0.08, now + idx * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.2);
+                    
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    
+                    osc.start(now + idx * 0.12);
+                    osc.stop(now + idx * 0.12 + 0.2);
+                });
+            }
+        }
+
+        const sound = new SoundEffects();
+
+        // --- GAME State ---
+        const GAME = {
+            score: 0,
+            lives: 3,
+            totalDots: 0,
+            dotsEaten: 0,
+            isRunning: false,
+            isPaused: false, // แทร็กสถานะการหยุดเกมชั่วคราว
+            gridWidth: 19,
+            gridHeight: 21,
+            unitSize: 2, // size of each grid cell in world coords
+            playerSpeed: 0.12,
+            bossSpeed: 0.055,
+            initialBossSpeed: 0.055, // บันทึกความเร็วเริ่มต้นของบอสไว้เพื่อใช้รีเซ็ตด่านใหม่
+            keys: { w: false, a: false, s: false, d: false },
+            isWarping: false,
+            warpCooldown: 0,
+            lastWarpedPortal: null // แทร็กพอร์ทัลล่าสุดที่ผ่านการวาร์ป ป้องกันการวาร์ปวนลูป
+        };
+
+        // --- MAZE MAP DESIGN (1 = Wall, 0 = Dot, 2 = Empty/Path, 3 = Portal, 4 = Boss House) ---
+        // ปรับปรุงแผนที่ตามที่คุณวินและคุณเมย์กำหนด (จุดมุมทางตันยังเป็น 3 แต่ขอบแถวที่ 10 ปิดกำแพงเป็น 1)
+        const MAP = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,3,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,3,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+            [1,1,1,1,0,1,1,1,2,1,2,1,1,1,0,1,1,1,1],
+            [2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],
+            [1,1,1,1,0,1,2,1,1,4,1,1,2,1,0,1,1,1,1],
+            [1,2,2,2,0,2,2,1,2,2,2,1,2,2,0,2,2,2,1], // แถวที่ 10 ปิดขอบเป็นกำแพง 1 ไม่มีทางออกซ้าย-ขวาแล้ว
+            [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],
+            [2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],
+            [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,0,0,1,0,2,2,2,2,2,2,2,2,2,0,1,0,0,1],
+            [1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+            [1,3,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,3,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        // Convert Grid position to World 3D coordinates
+        function gridToWorld(gridX, gridZ) {
+            const worldX = (gridX - GAME.gridWidth / 2) * GAME.unitSize + GAME.unitSize / 2;
+            const worldZ = (gridZ - GAME.gridHeight / 2) * GAME.unitSize + GAME.unitSize / 2;
+            return { x: worldX, z: worldZ };
+        }
+
+        // Convert World coordinates to Grid position
+        function worldToGrid(worldX, worldZ) {
+            const gridX = Math.floor((worldX + (GAME.gridWidth * GAME.unitSize) / 2) / GAME.unitSize);
+            const gridZ = Math.floor((worldZ + (GAME.gridHeight * GAME.unitSize) / 2) / GAME.unitSize);
+            return { x: gridX, z: gridZ };
+        }
+
+        // Check if a specific grid coordinate is walkable
+        function isWalkable(gridX, gridZ) {
+            if (gridX < 0 || gridX >= GAME.gridWidth || gridZ < 0 || gridZ >= GAME.gridHeight) {
+                return false;
+            }
+            const cellType = MAP[gridZ][gridX];
+            return cellType !== 1; // Anything except 1 (Wall) is walkable
+        }
+
+        // --- THREE.JS INITIALIZATION ---
+        let scene, camera, renderer, starField;
+        let player, playerMouth, playerEyeL, playerEyeR;
+        let bosses = [];
+        let dots = [];
+        let portals = [];
+        let wallMeshes = [];
+        let lights = [];
+
+        const container = document.getElementById('canvas-container');
+
+        function initEngine() {
+            // Scene Setup
+            scene = new THREE.Scene();
+            // Dark space/navy background
+            scene.background = new THREE.Color(0x010206);
+            scene.fog = new THREE.FogExp2(0x010206, 0.015);
+
+            // Camera Setup: Top Down strict perspective but 3D depth
+            const aspect = window.innerWidth / window.innerHeight;
+            camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 1000);
+            
+            // Strictly locked directly above, looking straight down.
+            camera.position.set(0, 32, 0); 
+            camera.lookAt(0, 0, 0);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Resizing handler
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- ENVIRONMENT GENERATION ---
+        function createEnvironment() {
+            // เคลียร์และทำความสะอาดอาร์เรย์เก่าทั้งหมดป้องกันบั๊กข้อมูลซ้ำซ้อน
+            dots.forEach(d => {
+                scene.remove(d.mesh);
+                if (d.light) scene.remove(d.light);
+            });
+            dots = [];
+            
+            portals.forEach(p => {
+                scene.remove(p.group);
+            });
+            portals = [];
+            
+            wallMeshes.forEach(w => {
+                scene.remove(w);
+            });
+            wallMeshes = [];
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0x0a1128, 0.8);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0x00f0ff, 0.3);
+            dirLight.position.set(0, 50, 0);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            // Floor Grid (Dark sci-fi pattern floor)
+            const floorGeo = new THREE.PlaneGeometry(GAME.gridWidth * GAME.unitSize, GAME.gridHeight * GAME.unitSize);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x03071e, // Deep dark blue-black
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.5;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Floor grid pattern
+            const gridHelper = new THREE.GridHelper(
+                Math.max(GAME.gridWidth, GAME.gridHeight) * GAME.unitSize, 
+                Math.max(GAME.gridWidth, GAME.gridHeight), 
+                0x00f0ff, 0x081530
+            );
+            gridHelper.position.y = -0.48;
+            scene.add(gridHelper);
+
+            // Stars Particles (Background effect)
+            const starsGeo = new THREE.BufferGeometry();
+            const starsCount = 400;
+            const starPositions = new Float32Array(starsCount * 3);
+
+            for(let i = 0; i < starsCount * 3; i += 3) {
+                const radius = 80 + Math.random() * 40;
+                const u = Math.random();
+                const v = Math.random();
+                const theta = u * 2.0 * Math.PI;
+                const phi = Math.acos(2.0 * v - 1.0);
+                
+                starPositions[i] = radius * Math.sin(phi) * Math.cos(theta);
+                starPositions[i+1] = -5 - Math.random() * 15;
+                starPositions[i+2] = radius * Math.cos(phi);
+            }
+
+            starsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            
+            const starsMat = new THREE.PointsMaterial({
+                color: 0x00f0ff,
+                size: 0.35,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            starField = new THREE.Points(starsGeo, starsMat);
+            scene.add(starField);
+
+            // Build Maze Walls, Dots, and Portals based on MAP Array
+            GAME.totalDots = 0;
+            GAME.dotsEaten = 0;
+
+            const wallGeo = new THREE.BoxGeometry(GAME.unitSize * 0.95, 1.2, GAME.unitSize * 0.95);
+            
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0x00a8e8,
+                emissive: 0x003b5c,
+                roughness: 0.3,
+                metalness: 0.8
+            });
+
+            for (let z = 0; z < GAME.gridHeight; z++) {
+                for (let x = 0; x < GAME.gridWidth; x++) {
+                    const cell = MAP[z][x];
+                    const pos = gridToWorld(x, z);
+
+                    if (cell === 1) {
+                        // Wall
+                        const wall = new THREE.Mesh(wallGeo, wallMat);
+                        wall.position.set(pos.x, 0.1, pos.z);
+                        wall.castShadow = true;
+                        wall.receiveShadow = true;
+                        scene.add(wall);
+                        wallMeshes.push(wall);
+                        
+                        if(Math.random() > 0.85) {
+                            const topNeonGeo = new THREE.BoxGeometry(GAME.unitSize * 0.8, 0.05, GAME.unitSize * 0.8);
+                            const topNeonMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+                            const neonTop = new THREE.Mesh(topNeonGeo, topNeonMat);
+                            neonTop.position.set(pos.x, 0.72, pos.z);
+                            scene.add(neonTop);
+                        }
+                    } else if (cell === 0) {
+                        // Dot (Orange glowing sphere)
+                        const dotGeo = new THREE.SphereGeometry(0.2, 8, 8);
+                        const dotMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+                        const dot = new THREE.Mesh(dotGeo, dotMat);
+                        dot.position.set(pos.x, 0, pos.z);
+                        
+                        const dotLight = new THREE.PointLight(0xff5500, 0.5, 2);
+                        dotLight.position.set(pos.x, 0, pos.z);
+                        
+                        scene.add(dot);
+                        dots.push({ mesh: dot, light: dotLight, gridX: x, gridZ: z });
+                        GAME.totalDots++;
+                    } else if (cell === 3) {
+                        // Warp Portal
+                        createPortal(pos.x, pos.z, x, z);
+                    }
+                }
+            }
+            document.getElementById('dots-val').innerText = GAME.totalDots;
+        }
+
+        // Create Portal effect (visual ring/cylinder + point light)
+        function createPortal(x, z, gridX, gridZ) {
+            const portalGroup = new THREE.Group();
+            portalGroup.position.set(x, -0.4, z);
+
+            const ringGeo = new THREE.RingGeometry(0.3, 0.6, 16);
+            const ringMat = new THREE.MeshBasicMaterial({ 
+                color: 0x00f3ff, 
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9
+            });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.rotation.x = Math.PI / 2;
+            portalGroup.add(ring);
+
+            const portalLight = new THREE.PointLight(0x00f0ff, 1.5, 3);
+            portalLight.position.set(0, 0.5, 0);
+            portalGroup.add(portalLight);
+
+            scene.add(portalGroup);
+            portals.push({
+                group: portalGroup,
+                gridX: gridX,
+                gridZ: gridZ,
+                worldX: x,
+                worldZ: z
+            });
+        }
+
+        // --- CHARACTER CREATION (PACMAN PLAYER) ---
+        function createPlayer() {
+            player = new THREE.Group();
+            const startPos = gridToWorld(9, 16);
+            player.position.set(startPos.x, 0.2, startPos.z);
+
+            const bodyGeo = new THREE.SphereGeometry(0.65, 32, 16, 0, Math.PI * 2, 0, Math.PI);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0xff0044, // Red
+                emissive: 0x330008,
+                roughness: 0.1,
+                metalness: 0.1
+            });
+
+            const upperBodyGeo = new THREE.SphereGeometry(0.65, 32, 16, 0, Math.PI * 2, 0, Math.PI/2);
+            const upperBody = new THREE.Mesh(upperBodyGeo, bodyMat);
+            upperBody.rotation.x = -Math.PI/2;
+            player.add(upperBody);
+
+            const lowerBodyGeo = new THREE.SphereGeometry(0.65, 32, 16, 0, Math.PI * 2, 0, Math.PI/2);
+            playerMouth = new THREE.Mesh(lowerBodyGeo, bodyMat);
+            playerMouth.rotation.x = Math.PI/2;
+            player.add(playerMouth);
+
+            const ringGeo = new THREE.RingGeometry(0.8, 0.85, 32);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xff0055, side: THREE.DoubleSide });
+            const glowRing = new THREE.Mesh(ringGeo, ringMat);
+            glowRing.rotation.x = Math.PI / 2;
+            glowRing.position.y = -0.1;
+            player.add(glowRing);
+
+            const eyeGeo = new THREE.SphereGeometry(0.12, 8, 8);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            
+            playerEyeL = new THREE.Mesh(eyeGeo, eyeMat);
+            playerEyeL.position.set(0.3, 0.3, 0.45);
+            player.add(playerEyeL);
+
+            playerEyeR = new THREE.Mesh(eyeGeo, eyeMat);
+            playerEyeR.position.set(-0.3, 0.3, 0.45);
+            player.add(playerEyeR);
+
+            const eyeGlowGeo = new THREE.RingGeometry(0.15, 0.19, 16);
+            const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0xff0055, side: THREE.DoubleSide });
+            
+            const eyeGlowL = new THREE.Mesh(eyeGlowGeo, eyeGlowMat);
+            eyeGlowL.position.set(0.3, 0.3, 0.55);
+            player.add(eyeGlowL);
+
+            const eyeGlowR = new THREE.Mesh(eyeGlowGeo, eyeGlowMat);
+            eyeGlowR.position.set(-0.3, 0.3, 0.55);
+            player.add(eyeGlowR);
+
+            const pLight = new THREE.PointLight(0xff0055, 2, 5);
+            pLight.position.set(0, 0.5, 0);
+            pLight.castShadow = true;
+            player.add(pLight);
+
+            player.userData = {
+                gridX: 9,
+                gridZ: 16,
+                targetX: startPos.x,
+                targetZ: startPos.z,
+                dirX: 0,
+                dirZ: 0,
+                nextDirX: 0,
+                nextDirZ: 0,
+                mouthAngle: 0,
+                mouthDir: 1
+            };
+
+            scene.add(player);
+        }
+
+        // --- BOSS CREATION ---
+        function createBosses() {
+            bosses.forEach(b => scene.remove(b.mesh));
+            bosses = [];
+
+            const configs = [
+                { color: 0xffdd00, name: 'Yellow', startX: 9, startZ: 8, ring: 0xffaa00 }, // Yellow (Speedy)
+                { color: 0x00ff66, name: 'Green', startX: 8, startZ: 10, ring: 0x00ff33 }, // Green (Random/Smart)
+                { color: 0xaa00ff, name: 'Purple', startX: 10, startZ: 10, ring: 0xdd00ff } // Purple (Direct Chaser)
+            ];
+
+            configs.forEach((cfg) => {
+                const bossGroup = new THREE.Group();
+                const pos = gridToWorld(cfg.startX, cfg.startY || cfg.startZ);
+                bossGroup.position.set(pos.x, 0.2, pos.z);
+
+                const bossMat = new THREE.MeshStandardMaterial({
+                    color: cfg.color,
+                    emissive: cfg.color,
+                    emissiveIntensity: 0.2,
+                    roughness: 0.1,
+                    metalness: 0.3
+                });
+
+                const upperGeo = new THREE.SphereGeometry(0.68, 32, 16, 0, Math.PI * 2, 0, Math.PI/2);
+                const upper = new THREE.Mesh(upperGeo, bossMat);
+                upper.rotation.x = -Math.PI/2;
+                bossGroup.add(upper);
+
+                const lowerGeo = new THREE.SphereGeometry(0.68, 32, 16, 0, Math.PI * 2, 0, Math.PI/2);
+                const lower = new THREE.Mesh(lowerGeo, bossMat);
+                lower.rotation.x = Math.PI/2;
+                bossGroup.add(lower);
+
+                const ringGeo = new THREE.RingGeometry(0.85, 0.9, 32);
+                const ringMat = new THREE.MeshBasicMaterial({ color: cfg.color, side: THREE.DoubleSide });
+                const glowRing = new THREE.Mesh(ringGeo, ringMat);
+                glowRing.rotation.x = Math.PI / 2;
+                glowRing.position.y = -0.1;
+                bossGroup.add(glowRing);
+
+                const eyeGeo = new THREE.SphereGeometry(0.12, 8, 8);
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+                
+                const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+                eyeL.position.set(0.3, 0.3, 0.48);
+                bossGroup.add(eyeL);
+
+                const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+                eyeR.position.set(-0.3, 0.3, 0.48);
+                bossGroup.add(eyeR);
+
+                const eyeGlowGeo = new THREE.RingGeometry(0.15, 0.19, 16);
+                const eyeGlowMat = new THREE.MeshBasicMaterial({ color: cfg.ring, side: THREE.DoubleSide });
+                
+                const eyeGlowL = new THREE.Mesh(eyeGlowGeo, eyeGlowMat);
+                eyeGlowL.position.set(0.3, 0.3, 0.58);
+                bossGroup.add(eyeGlowL);
+
+                const eyeGlowR = new THREE.Mesh(eyeGlowGeo, eyeGlowMat);
+                eyeGlowR.position.set(-0.3, 0.3, 0.58);
+                bossGroup.add(eyeGlowR);
+
+                const bLight = new THREE.PointLight(cfg.color, 1.8, 5);
+                bLight.position.set(0, 0.5, 0);
+                bossGroup.add(bLight);
+
+                scene.add(bossGroup);
+
+                bosses.push({
+                    mesh: bossGroup,
+                    lowerMouth: lower,
+                    color: cfg.color,
+                    gridX: cfg.startX,
+                    gridZ: cfg.startZ,
+                    targetX: pos.x,
+                    targetZ: pos.z,
+                    dirX: 0,
+                    dirZ: -1,
+                    mouthAngle: 0,
+                    mouthDir: 1,
+                    personality: cfg.name,
+                    speed: GAME.bossSpeed
+                });
+            });
+        }
+
+        // --- KEYBOARD CONTROLS ---
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            
+            // ตรวจสอบการกด Spacebar เพื่อหยุดหรือเล่นเกมต่อ
+            if (e.code === 'Space' || e.key === ' ') {
+                e.preventDefault(); // ป้องกันไม่ให้เบราว์เซอร์เลื่อนหน้าจอลงเมื่อกด Spacebar
+                togglePause();
+                return;
+            }
+
+            if (key === 'w' || e.key === 'ArrowUp') { GAME.keys.w = true; setNextPlayerDirection(0, -1); }
+            if (key === 'a' || e.key === 'ArrowLeft') { GAME.keys.a = true; setNextPlayerDirection(-1, 0); }
+            if (key === 's' || e.key === 'ArrowDown') { GAME.keys.s = true; setNextPlayerDirection(0, 1); }
+            if (key === 'd' || e.key === 'ArrowRight') { GAME.keys.d = true; setNextPlayerDirection(1, 0); }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w' || e.key === 'ArrowUp') GAME.keys.w = false;
+            if (key === 'a' || e.key === 'ArrowLeft') GAME.keys.a = false;
+            if (key === 's' || e.key === 'ArrowDown') GAME.keys.s = false;
+            if (key === 'd' || e.key === 'ArrowRight') GAME.keys.d = false;
+        });
+
+        function setNextPlayerDirection(dx, dz) {
+            if (!player) return;
+            player.userData.nextDirX = dx;
+            player.userData.nextDirZ = dz;
+            
+            if (player.userData.dirX === 0 && player.userData.dirZ === 0) {
+                if (isWalkable(player.userData.gridX + dx, player.userData.gridZ + dz)) {
+                    player.userData.dirX = dx;
+                    player.userData.dirZ = dz;
+                    
+                    const nextWorld = gridToWorld(player.userData.gridX + dx, player.userData.gridZ + dz);
+                    player.userData.targetX = nextWorld.x;
+                    player.userData.targetZ = nextWorld.z;
+                }
+            }
+        }
+
+        // ฟังก์ชันสลับสถานะหยุดเกม / เล่นต่อชั่วคราว
+        function togglePause() {
+            const startHidden = document.getElementById('start-screen').classList.contains('hidden');
+            const endHidden = document.getElementById('game-over-screen').classList.contains('hidden');
+            
+            // อนุญาตให้ใช้ Spacebar ได้เฉพาะตอนที่กำลังอยู่ในฉากเกมเท่านั้น (ไม่ใช่เมนูหน้าปกหรือ GameOver)
+            if (!startHidden || !endHidden) return;
+            
+            GAME.isPaused = !GAME.isPaused;
+            if (GAME.isPaused) {
+                GAME.isRunning = false;
+                document.getElementById('pause-screen').classList.remove('hidden');
+            } else {
+                GAME.isRunning = true;
+                document.getElementById('pause-screen').classList.add('hidden');
+            }
+        }
+
+        // ฟังก์ชันรีเซ็ตจุดสีส้มเมื่อผู้เล่นเก็บจนหมด ให้เล่นยาวๆ (Endless Loop)
+        function respawnDots() {
+            // เคลียร์จุดส้มที่มีอยู่เดิม (เพื่อความปลอดภัยทางหน่วยความจำ)
+            dots.forEach(d => {
+                scene.remove(d.mesh);
+                if (d.light) scene.remove(d.light);
+            });
+            dots = [];
+            
+            GAME.totalDots = 0;
+            GAME.dotsEaten = 0;
+            
+            // เพิ่มระดับความตื่นเต้นด่านถัดไปด้วยการอัปเกรดความเร็วบอสเล็กน้อย
+            GAME.bossSpeed = Math.min(0.09, GAME.bossSpeed + 0.005);
+            bosses.forEach(b => {
+                b.speed = GAME.bossSpeed;
+            });
+            
+            // สปอว์นลูกบอลสีส้มกลับมาเต็มเขาวงกตเหมือนเดิม
+            for (let z = 0; z < GAME.gridHeight; z++) {
+                for (let x = 0; x < GAME.gridWidth; x++) {
+                    const cell = MAP[z][x];
+                    const pos = gridToWorld(x, z);
+
+                    if (cell === 0) {
+                        const dotGeo = new THREE.SphereGeometry(0.2, 8, 8);
+                        const dotMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+                        const dot = new THREE.Mesh(dotGeo, dotMat);
+                        dot.position.set(pos.x, 0, pos.z);
+                        
+                        const dotLight = new THREE.PointLight(0xff5500, 0.5, 2);
+                        dotLight.position.set(pos.x, 0, pos.z);
+                        
+                        scene.add(dot);
+                        dots.push({ mesh: dot, light: dotLight, gridX: x, gridZ: z });
+                        GAME.totalDots++;
+                    }
+                }
+            }
+            
+            // ส่งสัญญาณเสียงบรรเลงทำนองแห่งชัยชนะ
+            sound.playWin();
+            
+            // อัปเดตอินเทอร์เฟซตัวเลขจุดส้มที่เหลืออยู่
+            document.getElementById('dots-val').innerText = GAME.totalDots;
+            
+            // แจ้งเตือนข้อความลอยกลางจอแบบไดนามิก
+            showFloatingText("เริ่มรอบใหม่! บอสวิ่งเร็วขึ้น");
+        }
+
+        // ฟังก์ชันแสดงการ์ดแจ้งเตือนกลางจอชั่วคราว
+        function showFloatingText(text) {
+            const textEl = document.createElement('div');
+            textEl.className = 'absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-slate-900/95 border border-cyan-400 text-cyan-300 font-black text-center text-lg md:text-xl px-6 py-4 rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.6)] z-40 transition-opacity duration-1000 pointer-events-none';
+            textEl.innerText = text;
+            document.body.appendChild(textEl);
+            
+            // ค่อยๆ หายไปในเวลาที่เหมาะสม
+            setTimeout(() => {
+                textEl.style.opacity = '0';
+                setTimeout(() => {
+                    textEl.remove();
+                }, 1000);
+            }, 1800);
+        }
+
+        // --- MOBILE TOUCH CONTROLS ---
+        document.getElementById('btn-up').addEventListener('pointerdown', () => setNextPlayerDirection(0, -1));
+        document.getElementById('btn-left').addEventListener('pointerdown', () => setNextPlayerDirection(-1, 0));
+        document.getElementById('btn-down').addEventListener('pointerdown', () => setNextPlayerDirection(0, 1));
+        document.getElementById('btn-right').addEventListener('pointerdown', () => setNextPlayerDirection(1, 0));
+
+        // --- GAME LOGIC LOOPS ---
+
+        function updatePlayer() {
+            if (!player) return;
+
+            const u = player.userData;
+            const currentPos = player.position;
+
+            const dx = u.targetX - currentPos.x;
+            const dz = u.targetZ - currentPos.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+
+            if (dist > GAME.playerSpeed) {
+                currentPos.x += (dx / dist) * GAME.playerSpeed;
+                currentPos.z += (dz / dist) * GAME.playerSpeed;
+
+                if (u.dirX !== 0 || u.dirZ !== 0) {
+                    const angle = Math.atan2(u.dirX, u.dirZ);
+                    player.rotation.y = angle;
+                }
+
+                u.mouthAngle += 0.2 * u.mouthDir;
+                if (u.mouthAngle > 0.4) { u.mouthAngle = 0.4; u.mouthDir = -1; }
+                if (u.mouthAngle < 0.05) { u.mouthAngle = 0.05; u.mouthDir = 1; }
+                playerMouth.rotation.x = Math.PI/2 + u.mouthAngle;
+            } else {
+                currentPos.x = u.targetX;
+                currentPos.z = u.targetZ;
+
+                const gridPos = worldToGrid(currentPos.x, currentPos.z);
+                u.gridX = gridPos.x;
+                u.gridZ = gridPos.z;
+
+                checkEatDot(u.gridX, u.gridZ);
+                handleTeleport(u);
+
+                let canMoveInNext = isWalkable(u.gridX + u.nextDirX, u.gridZ + u.nextDirZ);
+                
+                if ((u.nextDirX !== 0 || u.nextDirZ !== 0) && canMoveInNext) {
+                    u.dirX = u.nextDirX;
+                    u.dirZ = u.nextDirZ;
+                } else if (!isWalkable(u.gridX + u.dirX, u.gridZ + u.dirZ)) {
+                    u.dirX = 0;
+                    u.dirZ = 0;
+                }
+
+                if (u.dirX !== 0 || u.dirZ !== 0) {
+                    const nextGridX = u.gridX + u.dirX;
+                    const nextGridZ = u.gridZ + u.dirZ;
+                    
+                    const targetWorld = gridToWorld(nextGridX, nextGridZ);
+                    u.targetX = targetWorld.x;
+                    u.targetZ = targetWorld.z;
+                }
+            }
+        }
+
+        // Warp Portals crossing bounds and corners
+        function handleTeleport(u) {
+            const currentX = u.gridX;
+            const currentZ = u.gridZ;
+
+            if (GAME.lastWarpedPortal && GAME.lastWarpedPortal.x === currentX && GAME.lastWarpedPortal.z === currentZ) {
+                return;
+            } else {
+                GAME.lastWarpedPortal = null;
+            }
+
+            // รายการพอร์ทัลที่เชื่อมโยงกันเฉพาะ 4 มุมทางตันตามแผนที่ใหม่
+            const portalsList = [
+                // จุดวาร์ปมุมทแยงมุม (บนซ้าย [1,1] <-> ล่างขวา [17,19])
+                { from: {x: 1, z: 1}, to: {x: 17, z: 19} },
+                { from: {x: 17, z: 19}, to: {x: 1, z: 1} },
+                // จุดวาร์ปมุมทแยงมุม (บนขวา [17,1] <-> ล่างซ้าย [1,19])
+                { from: {x: 17, z: 1}, to: {x: 1, z: 19} },
+                { from: {x: 1, z: 19}, to: {x: 17, z: 1} }
+            ];
+
+            for (let link of portalsList) {
+                if (currentX === link.from.x && currentZ === link.from.z) {
+                    const destWorld = gridToWorld(link.to.x, link.to.z);
+                    player.position.x = destWorld.x;
+                    player.position.z = destWorld.z;
+                    u.gridX = link.to.x;
+                    u.gridZ = link.to.z;
+                    u.targetX = destWorld.x;
+                    u.targetZ = destWorld.z;
+
+                    sound.playWarp();
+                    GAME.lastWarpedPortal = { x: link.to.x, z: link.to.z };
+                    break;
+                }
+            }
+        }
+
+        // Dot Collision Logic
+        function checkEatDot(gx, gz) {
+            for (let i = dots.length - 1; i >= 0; i--) {
+                const d = dots[i];
+                if (d.gridX === gx && d.gridZ === gz) {
+                    scene.remove(d.mesh);
+                    if (d.light) scene.remove(d.light);
+                    dots.splice(i, 1);
+                    
+                    GAME.dotsEaten++;
+                    GAME.score += 10;
+                    document.getElementById('score-val').innerText = String(GAME.score).padStart(4, '0');
+                    document.getElementById('dots-val').innerText = GAME.totalDots - GAME.dotsEaten;
+                    
+                    sound.playEat();
+
+                    if (dots.length === 0) {
+                        // สปอว์นจุดส้มให้กลับมาใหม่เต็มกระดานทันทีโดยรักษาคะแนนไว้ให้เล่นต่อได้ยาว ๆ
+                        respawnDots();
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Boss AI Logic
+        function updateBosses() {
+            if (!player) return;
+
+            bosses.forEach((b) => {
+                const currentPos = b.mesh.position;
+                const dx = b.targetX - currentPos.x;
+                const dz = b.targetZ - currentPos.z;
+                const dist = Math.sqrt(dx * dx + dz * dz);
+
+                if (dist > b.speed) {
+                    currentPos.x += (dx / dist) * b.speed;
+                    currentPos.z += (dz / dist) * b.speed;
+
+                    if (b.dirX !== 0 || b.dirZ !== 0) {
+                        const angle = Math.atan2(b.dirX, b.dirZ);
+                        b.mesh.rotation.y = angle;
+                    }
+
+                    b.mouthAngle += 0.22 * b.mouthDir;
+                    if (b.mouthAngle > 0.45) { b.mouthAngle = 0.45; b.mouthDir = -1; }
+                    if (b.mouthAngle < 0.05) { b.mouthAngle = 0.05; b.mouthDir = 1; }
+                    b.lowerMouth.rotation.x = Math.PI/2 + b.mouthAngle;
+                } else {
+                    currentPos.x = b.targetX;
+                    currentPos.z = b.targetZ;
+
+                    const gridPos = worldToGrid(currentPos.x, currentPos.z);
+                    b.gridX = gridPos.x;
+                    b.gridZ = gridPos.z;
+
+                    const nextDir = calculateBossNextDir(b);
+                    b.dirX = nextDir.x;
+                    b.dirZ = nextDir.z;
+
+                    const targetWorld = gridToWorld(b.gridX + b.dirX, b.gridZ + b.dirZ);
+                    b.targetX = targetWorld.x;
+                    b.targetZ = targetWorld.z;
+                }
+
+                const pPos = player.position;
+                const playerDist = currentPos.distanceTo(pPos);
+                if (playerDist < 1.0) {
+                    handlePlayerDeath();
+                }
+            });
+        }
+
+        // Smart Ghost Chase Pathfinding logic
+        function calculateBossNextDir(boss) {
+            const possibleDirs = [
+                { x: 0, z: -1 }, // Up
+                { x: -1, z: 0 }, // Left
+                { x: 0, z: 1 },  // Down
+                { x: 1, z: 0 }   // Right
+            ];
+
+            const validDirs = [];
+            
+            possibleDirs.forEach((dir) => {
+                if (dir.x === -boss.dirX && dir.z === -boss.dirZ) return;
+
+                const nextX = boss.gridX + dir.x;
+                const nextZ = boss.gridZ + dir.z;
+
+                if (isWalkable(nextX, nextZ)) {
+                    validDirs.push(dir);
+                }
+            });
+
+            if (validDirs.length === 0) {
+                return { x: -boss.dirX, z: -boss.dirZ };
+            }
+
+            const playerU = player.userData;
+            
+            if (boss.personality === 'Yellow') {
+                let bestDir = validDirs[0];
+                let minDist = Infinity;
+
+                validDirs.forEach((dir) => {
+                    const nextX = boss.gridX + dir.x;
+                    const nextZ = boss.gridZ + dir.z;
+                    const distToPlayer = Math.hypot(nextX - playerU.gridX, nextZ - playerU.gridZ);
+                    if (distToPlayer < minDist) {
+                        minDist = distToPlayer;
+                        bestDir = dir;
+                    }
+                });
+                return bestDir;
+
+            } else if (boss.personality === 'Green') {
+                if (Math.random() > 0.6) {
+                    return validDirs[Math.floor(Math.random() * validDirs.length)];
+                } else {
+                    const targetX = playerU.gridX + (playerU.dirX * 3);
+                    const targetZ = playerU.gridZ + (playerU.dirZ * 3);
+                    
+                    let bestDir = validDirs[0];
+                    let minDist = Infinity;
+
+                    validDirs.forEach((dir) => {
+                        const nextX = boss.gridX + dir.x;
+                        const nextZ = boss.gridZ + dir.z;
+                        const distToTarget = Math.hypot(nextX - targetX, nextZ - targetZ);
+                        if (distToTarget < minDist) {
+                            minDist = distToTarget;
+                            bestDir = dir;
+                        }
+                    });
+                    return bestDir;
+                }
+
+            } else {
+                let bestDir = validDirs[0];
+                let minDist = Infinity;
+
+                validDirs.forEach((dir) => {
+                    const nextX = boss.gridX + dir.x;
+                    const nextZ = boss.gridZ + dir.z;
+                    const dist = Math.hypot(nextX - playerU.gridX, nextZ - playerU.gridZ);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        bestDir = dir;
+                    }
+                });
+                return bestDir;
+            }
+        }
+
+        // Handle Lives reduction
+        function handlePlayerDeath() {
+            sound.playDeath();
+            GAME.lives--;
+            updateLivesUI();
+
+            if (GAME.lives <= 0) {
+                endGame(false);
+            } else {
+                const pStart = gridToWorld(9, 16);
+                player.position.set(pStart.x, 0.2, pStart.z);
+                player.userData.gridX = 9;
+                player.userData.gridZ = 16;
+                player.userData.targetX = pStart.x;
+                player.userData.targetZ = pStart.z;
+                player.userData.dirX = 0;
+                player.userData.dirZ = 0;
+                GAME.lastWarpedPortal = null;
+
+                const bossSpawns = [
+                    { x: 9, z: 8 },
+                    { x: 8, z: 10 },
+                    { x: 10, z: 10 }
+                ];
+                bosses.forEach((b, idx) => {
+                    const bStart = gridToWorld(bossSpawns[idx].x, bossSpawns[idx].z);
+                    b.mesh.position.set(bStart.x, 0.2, bStart.z);
+                    b.gridX = bossSpawns[idx].x;
+                    b.gridZ = bossSpawns[idx].z;
+                    b.targetX = bStart.x;
+                    b.targetZ = bStart.z;
+                    b.dirX = 0;
+                    b.dirZ = -1;
+                });
+            }
+        }
+
+        function updateLivesUI() {
+            const container = document.getElementById('lives-container');
+            container.innerHTML = '';
+            for (let i = 0; i < GAME.lives; i++) {
+                container.innerHTML += '<span class="text-red-500 text-xl">❤️</span>';
+            }
+            if(GAME.lives === 0) {
+                container.innerHTML = '<span class="text-gray-500 text-sm font-bold uppercase">ไม่มีวิญญาณ</span>';
+            }
+        }
+
+        // Camera follow lerp
+        function updateCamera() {
+            if (!player) return;
+
+            const targetCamX = player.position.x;
+            const targetCamZ = player.position.z + 1;
+            
+            camera.position.x += (targetCamX - camera.position.x) * 0.08;
+            camera.position.z += (targetCamZ - camera.position.z) * 0.08;
+            camera.position.y = 30;
+
+            camera.lookAt(camera.position.x, 0, camera.position.z);
+        }
+
+        // Main Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (starField) {
+                starField.rotation.y += 0.0003;
+                starField.rotation.x += 0.0001;
+            }
+
+            const time = Date.now() * 0.005;
+
+            if (GAME.isRunning) {
+                updatePlayer();
+
+                // เอฟเฟกต์เด้งและยืดหด (Bouncy Squash & Stretch Physics) ของผู้เล่นบอลแดง
+                if (player) {
+                    const pBounce = Math.abs(Math.sin(time * 2.5));
+                    player.position.y = 0.2 + pBounce * 0.4; 
+                    player.scale.y = 1.0 - (1.0 - pBounce) * 0.22;
+                    player.scale.x = 1.0 + (1.0 - pBounce) * 0.11;
+                    player.scale.z = 1.0 + (1.0 - pBounce) * 0.11;
+                }
+
+                updateBosses();
+
+                // เอฟเฟกต์เด้งและยืดหดของบอสทั้ง 3 ตัว แบบเยื้องจังหวะ
+                bosses.forEach((b, idx) => {
+                    const bTime = time + idx * 0.7;
+                    const bBounce = Math.abs(Math.sin(bTime * 2.2));
+                    b.mesh.position.y = 0.2 + bBounce * 0.35;
+                    b.mesh.scale.y = 1.0 - (1.0 - bBounce) * 0.2;
+                    b.mesh.scale.x = 1.0 + (1.0 - bBounce) * 0.1;
+                    b.mesh.scale.z = 1.0 + (1.0 - bBounce) * 0.1;
+                });
+
+                updateCamera();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- MENU INTERFACES ---
+        function startGame() {
+            sound.init();
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('pause-screen').classList.add('hidden'); // ปิดหน้าต่างหยุดเกมหากพึ่งเริ่มหรือกดเริ่มใหม่
+            
+            GAME.score = 0;
+            GAME.lives = 3;
+            GAME.isRunning = true;
+            GAME.isPaused = false; // รีเซ็ตสถานะการเล่น/หยุดชั่วคราว
+            GAME.bossSpeed = GAME.initialBossSpeed; // รีเซ็ตระดับความเร็วของบอสกลับมาเท่าเริ่มต้นเพื่อความเป็นธรรม
+            GAME.lastWarpedPortal = null;
+            
+            document.getElementById('score-val').innerText = '0000';
+            updateLivesUI();
+
+            while(scene.children.length > 0){ 
+                scene.remove(scene.children[0]); 
+            }
+
+            createEnvironment();
+            createPlayer();
+            createBosses();
+        }
+
+        function endGame(won) {
+            GAME.isRunning = false;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            
+            const title = document.getElementById('end-title');
+            const subtitle = document.getElementById('end-subtitle');
+            const status = document.getElementById('end-status');
+            const scoreVal = document.getElementById('end-score');
+
+            scoreVal.innerText = GAME.score;
+
+            if (won) {
+                title.innerText = "ชนะแล้ว!";
+                title.className = "text-4xl font-black mb-2 tracking-wide uppercase text-cyan-400 neon-text-blue";
+                subtitle.innerText = "สุดยอดมาก! คุณผ่านด่านเรียบร้อยแล้ว (จะกลับไปที่หน้าปกใน 3 วินาที)";
+                status.innerText = "ชนะเลิศ 🎉";
+                status.className = "text-xl font-extrabold text-cyan-400 mt-1";
+                sound.playWin();
+
+                // หน่วงเวลา 3 วินาที (3000ms) แล้วพาผู้เล่นกลับไปยังหน้าปกเกมโดยอัตโนมัติ
+                setTimeout(() => {
+                    document.getElementById('game-over-screen').classList.add('hidden');
+                    document.getElementById('start-screen').classList.remove('hidden');
+                }, 3000);
+            } else {
+                title.innerText = "GAME OVER";
+                title.className = "text-4xl font-black mb-2 tracking-wide uppercase text-red-500 neon-text-red";
+                subtitle.innerText = "คุณถูกบอสกินในเขาวงกต!";
+                status.innerText = "ล้มเหลว 💀";
+                status.className = "text-xl font-extrabold text-red-500 mt-1";
+            }
+        }
+
+        // --- EVENT LISTENERS FOR UI ---
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        document.getElementById('resume-btn').addEventListener('click', togglePause); // เชื่อมปุ่มแบนเนอร์ให้สลับกลับไปรันฟิสิกส์เกมต่อ
+
+        const audioBtn = document.getElementById('audio-toggle');
+        const iconOn = document.getElementById('audio-icon-on');
+        const iconOff = document.getElementById('audio-icon-off');
+
+        audioBtn.addEventListener('click', () => {
+            sound.muted = !sound.muted;
+            if (sound.muted) {
+                iconOn.classList.add('hidden');
+                iconOff.classList.remove('hidden');
+            } else {
+                iconOn.classList.remove('hidden');
+                iconOff.classList.add('hidden');
+                sound.init();
+            }
+        });
+
+        // Start Three.js engine initially
+        window.onload = function() {
+            initEngine();
+            createEnvironment();
+            camera.position.set(0, 32, 0);
+            camera.lookAt(0, 0, 0);
+            animate();
+        };
+
+    </script>
+</body>
+</html>
